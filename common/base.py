@@ -1,6 +1,9 @@
+import io
 import os
 import time
 from pathlib import Path
+from PIL import Image, ImageDraw
+import allure
 from playwright.sync_api import Page, expect
 from common.paddleOCR import paddleOCR
 import json
@@ -117,12 +120,13 @@ class BasePage:
         if popup_selector:
             popup = self.page.locator(popup_selector).locator(f"text={text}")
             popup.scroll_into_view_if_needed()
-            popup.screenshot(path="perfect_template1.png", animations="disabled")
+
+            self._save_scroll_screenshot(popup,f"scrollclick_{text}")
             popup.click()
         else:
             popup = self.page.locator(f"text={text}")
             popup.scroll_into_view_if_needed()
-            popup.screenshot(path="perfect_template2.png", animations="disabled")
+            self._save_scroll_screenshot(popup, f"scrollclick_{text}")
             popup.click()
 
     def _click_by_text(self, text,popup_selector,mark,url, timeout=10, wait_before=0.5):
@@ -148,7 +152,7 @@ class BasePage:
         # image = self.page.screenshot(full_page=False)
         # img = cv2.imdecode(np.frombuffer(image, np.uint8), cv2.IMREAD_COLOR)
         # center = self.ocr.find_text_center(boxes, text,img)
-        print(f'识别文本：{text}，坐标：{center}')
+
         # 点击按钮
         self._clickCenter(center, text)
 
@@ -220,7 +224,7 @@ class BasePage:
 
         center = self._get_icon_center_with_cache(popup_selector,iconName,templatePath,mark,url,method)
 
-        print(f'识别文本：{iconName}，坐标：{center}')
+        # print(f'识别文本：{iconName}，坐标：{center}')
         #点击按钮
         self._clickCenter(center, iconName)
 
@@ -232,13 +236,35 @@ class BasePage:
     def fill_input(self, selector, text):
         self.page.fill(selector, text)
 
-    def _save_step_screenshot(self, step_name):
+    def _save_step_screenshot(self, step_name,x=None,y=None):
         """保存当前页面截图，供报告使用"""
         self.page.wait_for_load_state('networkidle')
         timestamp = time.strftime("%Y%m%d_%H%M%S")
+        filename = self.screenshot_dir / f"{step_name}_{timestamp}.png" #保存本地
+        png = self.page.screenshot()
+        img = Image.open(io.BytesIO(png))
+        draw = ImageDraw.Draw(img)
+        # 画一个半径为 5 的红色实心圆
+        draw.ellipse((x - 5, y - 5, x + 5, y + 5), fill="red", outline="red")
+        final_bytes = io.BytesIO()
+        img.save(final_bytes, format="PNG")
+        allure.attach(
+            final_bytes.getvalue(),
+            name=step_name,
+            attachment_type=allure.attachment_type.PNG,
+        )
+        # return filename
+    def _save_scroll_screenshot(self,popup,step_name ):
+        self.page.wait_for_load_state('networkidle')
+        timestamp = time.strftime("%Y%m%d_%H%M%S")
         filename = self.screenshot_dir / f"{step_name}_{timestamp}.png"
-        self.page.screenshot(path=str(filename))
-        return filename
+        png = popup.screenshot(animations="disabled")
+        allure.attach(
+            png,
+            name=step_name,
+            attachment_type=allure.attachment_type.PNG,
+        )
+        # return filename
 
     def take_screenshot(self, name="screenshot"):
         return self._save_step_screenshot(name)
@@ -437,14 +463,26 @@ class BasePage:
     def _clickCenter(self,center,textName):
         if center:
             x, y = center
-            # 点击坐标（注意视口偏移）
-            self.page.mouse.click(x, y)
-            self._save_step_screenshot(f"click_{textName}")
-            return True
+            print(f'识别文本1：{textName}，坐标：{center}')
+            for attempt in range(3):
+                if self._top_elem(x,y):
+                    # 点击坐标（注意视口偏移）
+                    self.page.mouse.click(x, y)
+                    self._save_step_screenshot(f"click_{textName}", x, y)
+                    print(f'识别文本：{textName}，坐标：{center}')
+                    return True
+                self.page.wait_for_timeout(1000)
+
         else:
             self._save_step_screenshot(f"click_{textName}")
             raise Exception(f"未通过 OCR 找到icon: {textName}")
 
+    def _top_elem(self,x,y):
+        top_elem_class = self.page.evaluate(f"document.elementFromPoint({x}, {y})?.className")
+        print(f"顶层元素是: {top_elem_class}")
+        if top_elem_class and any(keyword in str(top_elem_class).lower() for keyword in ["loading", "mask", "spin", "overlay"]):
+            return False
+        return True
     def exactExpect(self,assertMessage):
         Tools.exactExpect(self.page,assertMessage)
 

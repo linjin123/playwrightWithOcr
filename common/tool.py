@@ -37,7 +37,7 @@ class Tools:
       _JS_CAPTURE_BASELINE,
       {"G": grid, "varName": var_name},
     )
-    print("基准已存，现在手动触发弹窗")
+    # print("基准已存，现在手动触发弹窗")
 
 
   def diff_with_baseline(

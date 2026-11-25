@@ -25,9 +25,9 @@ SCREENSHOTS_PATH = os.path.join(root_dir, "test","screenshots")
 # )
 #redis集群
 nodes = [
-    ClusterNode('172.23.1.152', 7001),
-    ClusterNode('172.23.1.153', 7001),
-    ClusterNode('172.23.1.154', 7001),
+    ClusterNode('172.23.1.62', 7001),
+    ClusterNode('172.23.1.63', 7001),
+    ClusterNode('172.23.1.64', 7001),
 ]
 redis = RedisCluster(startup_nodes=nodes, decode_responses=False,password="unipower123")
 

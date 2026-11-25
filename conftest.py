@@ -14,7 +14,7 @@ BASE_URL = "https://10.235.2.96:31080"
 API_LOGIN_URL = f"{BASE_URL}/api/admin-api/system/auth/token"
 USERNAME = "Q5DaKKzhj7TAnjOLmlgNlXIckf3i7RGjTUiKJ7CiLwIieFOWAVeRYJROA9O1lBUORmk8mHQX03W9Ie2gh0zhyVOzE1UIatWYQeIC1ucTl5Tie7FFosKBQhSS/o5GQXycRcqhjGg1R+O95QR880kaUhfxg8vsOkcG7WSwR4uzk7s="
 PASSWORD = "i+uaG+JozGS+USJTiR6fmo/eGktOl46He2qaKQ6NKHBEAYx5KyZNvvSAD4VV1AqQWKwWkKIdtFH+mKf7Sg22JkJsqKeL39haE8VCTSV8uGBWPJzteZlYjGhgU1zt9n7P1G/Rfx54+n7q/o5uzqRRJHq51ga3SmdoxGhYUizZOZQ="
-AUTH_FILE = "auth_state.json"
+AUTH_FILE = "test/auth_state.json"
 
 @pytest.fixture(scope="session")
 def playwright():
@@ -87,14 +87,23 @@ def auth_state(browser):
     #     "e": expire_ms,
     #     "v": f'"{token}"'
     # }
+    # #
+    # # # 2. 转成字符串
+    # token_json_str = json.dumps(json.dumps(token_data, separators=(',', ':')))
     #
-    # # 2. 转成字符串
-    # token_json_str = json.dumps(token_data)
+    # refresh_data = {
+    #     "c": current_ms,
+    #     "e": expire_ms,
+    #     "v": f'"{refreshToken}"'
+    # }
+    # #
+    # # # 2. 转成字符串
+    # refreshToken = json.dumps(json.dumps(refresh_data, separators=(',', ':')))
     # 直接手工拼接出和前端 100% 一致的字符串
     # 注意这里的 \\" 会在 Python 中输出为 \"，完美契合前端的需求
     token_json_str = f'{{"c":{current_ms},"e":{expire_ms},"v":"\\\\"{token}\\\\""}}'
     refreshToken = f'{{"c":{current_ms},"e":{expire_ms},"v":"\\\\"{refreshToken}\\\\""}}'
-    print(f"\n>>> token:{token_json_str}")
+    # print(f"\n>>> token:{token_json_str}")
     context.add_init_script(f"""
             window.localStorage.setItem('ACCESS_TOKEN', '{token_json_str}');
             window.localStorage.setItem('REFRESH_TOKEN', '{refreshToken}');

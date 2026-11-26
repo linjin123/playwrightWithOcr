@@ -120,7 +120,17 @@ class paddleOCR:
         """在图像中查找指定文本，返回其中心坐标 (x, y) 或 None"""
         # boxes = self.get_text_boxes(image)
         for item in boxes:
-            if target_text in item['text'] and item['confidence'] >= threshold:
+            if target_text == item['text'] and item['confidence'] >= threshold:
+                x1, y1, x2, y2 = item['box']
+                # x1, y1, x2, y2 = map(int, item['box'])
+                # cv2.rectangle(img, (x1, y1), (x2, y2), (0, 255, 0), 2)
+                # cv2.putText(img, "图标", (x1, y1 - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 255), 1)
+                # Image.fromarray(cv2.cvtColor(img, cv2.COLOR_BGR2RGB)).show()
+                # print(f"四坐标：{item['box']}")
+                cx = (x1 + x2) / 2
+                cy = (y1 + y2) / 2
+                return (cx, cy)
+            elif target_text in item['text'] and item['confidence'] >= threshold:
                 # 计算中心坐标（使用矩形的近似中心）PaddleOCR 2.x
                 # xs = [p[0] for p in item['box']]
                 # ys = [p[1] for p in item['box']]
@@ -128,12 +138,19 @@ class paddleOCR:
                 # cy = int((min(ys) + max(ys)) / 2)
                 # 计算中心坐标（使用矩形的近似中心）PaddleOCR 3.x
                 x1, y1, x2, y2 =item['box']
+                total_width = x2 - x1
+                total_len = len(item['text'])
+                # 计算目标文本在长字符串中的位置
+                start_idx = text.find(target_text)
+                end_idx = start_idx + len(target_text)
+                target_x1 = x1 + (start_idx / total_len) * total_width
+                target_x2 = x1 + (end_idx / total_len) * total_width
                 # x1, y1, x2, y2 = map(int, item['box'])
                 # cv2.rectangle(img, (x1, y1), (x2, y2), (0, 255, 0), 2)
                 # cv2.putText(img, "图标", (x1, y1 - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 255), 1)
                 # Image.fromarray(cv2.cvtColor(img, cv2.COLOR_BGR2RGB)).show()
                 # print(f"四坐标：{item['box']}")
-                cx = (x1 + x2) / 2
+                cx = (target_x1 + target_x2) / 2
                 cy = (y1 + y2) / 2
                 return (cx, cy)
         return None

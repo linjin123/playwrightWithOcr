@@ -1,5 +1,8 @@
 #已调试完，可以基本完美适配识别弹窗
+import time
 from typing import Any, Dict, List, Optional
+
+import allure
 from playwright.sync_api import expect
 from playwright.sync_api import Page, sync_playwright
 
@@ -160,6 +163,7 @@ class Tools:
     elif targetRowCount > 1:
       raise AssertionError(f"断言失败：查询结果不唯一！包含 '{assertMessage}' 的行有 {targetRowCount} 条。")
 
+
   def fuzzyExpect(page: Page,assertMessage):
     # 锁定包含目标文本的行const
     targetRowCount = page.get_by_role('row').filter(has_text=assertMessage).count()
@@ -167,7 +171,93 @@ class Tools:
       raise AssertionError(f"断言失败：查询结果中未找到包含 '{assertMessage}' 的行。")
     elif targetRowCount == 1:
       raise AssertionError(f"断言失败：查询结果没有多行！包含 '{assertMessage}' 的行有 {targetRowCount} 条。")
-# if __name__ == "__main__":
+    Tools._save_verify_screenshot(page,f"verifyMessage_{assertMessage}")
+
+  def inputWithoutExplain(page: Page,text,inputData,popup_selector=None,isPopupAction=False):
+    if isPopupAction:
+      state = {"container": None}
+      # print(f'popup_selector1:{self.state["container"]}')
+      Tools.capture_baseline(page)  # 前
+      popup = page.locator(popup_selector)
+      popup.get_by_role('textbox', name=text).fill(inputData)
+      state["container"] = Tools.diff_with_baseline(page)
+      Tools._save_inputData_screenshot(page,f"inputName_{text}")
+    else:
+      popup = page.locator(popup_selector)
+      popup.get_by_role('textbox', name=text).fill(inputData)
+      Tools._save_inputData_screenshot(page, f"inputName_{text}")
+  def select(page: Page,optionName,selectName,popup_selector=None):
+    popup = page.locator(popup_selector).last
+    popup.get_by_role('option', name=selectName).last.click()
+    Tools._save_inputData_screenshot(page, f"optionName_{optionName}")
+
+  def clickRow(page: Page,clickText):
+    # 锁定包含目标文本的行const
+    page.get_by_role('row').filter(has_text=clickText).click()
+    Tools._save_verify_screenshot(page,f"clickText_{clickText}")
+  def click_by_text_for_scroll(page: Page, text, popup_selector=None, timeout=10, wait_before=0.5):
+    """使用 OCR 点击包含特定文本的元素（无文本图标亦可通过图标特征文字辅助）,popup_selector为弹窗div属性"""
+    # 等待页面稳定，networkidle 要求至少 500 毫秒内没有任何网络连接
+    page.wait_for_load_state('networkidle')
+    # 等待整个页面（包括图片、样式表等所有资源）加载完毕
+    # self.page.wait_for_load_state(state='load')
+    time.sleep(wait_before)
+    # 需要获取当前url
+    # boxes = self._get_ocr_boxes_with_cache_for_scroll(popup_selector=popup_selector, force_refresh=False)
+    #
+    #
+    # #在获取的文本内容画提取框，调试获取的文本
+    # # self.screenshot(boxes,img_bgr,config.SCREENSHOTS_PATH)
+    # image = self.page.screenshot(full_page=False)
+    # img = cv2.imdecode(np.frombuffer(image, np.uint8), cv2.IMREAD_COLOR)
+    # center = self.ocr.find_text_center(boxes, text,img)
+    # print(f'识别文本：{text}，坐标：{center}')
+    # # 点击按钮
+    # self._clickCenter(center, text)
+
+    if popup_selector:
+      popup = page.locator(popup_selector).locator(f"text={text}")
+      popup.scroll_into_view_if_needed()
+
+      Tools._save_scroll_screenshot(page,popup, f"scrollclick_{text}")
+      popup.click()
+    else:
+      popup = page.locator(f"text={text}")
+      popup.scroll_into_view_if_needed()
+      Tools._save_scroll_screenshot(page,popup, f"scrollclick_{text}")
+      popup.click()
+
+  @staticmethod
+  def _save_scroll_screenshot(page: Page, popup, step_name):
+    page.wait_for_load_state('networkidle')
+    # timestamp = time.strftime("%Y%m%d_%H%M%S")
+    # filename = self.screenshot_dir / f"{step_name}_{timestamp}.png"
+    png = popup.screenshot(animations="disabled")
+    allure.attach(
+      png,
+      name=step_name,
+      attachment_type=allure.attachment_type.PNG,
+    )
+  @staticmethod
+  def _save_verify_screenshot(page: Page, step_name):
+    page.wait_for_load_state('networkidle')
+    png = page.screenshot(animations="disabled")
+    allure.attach(
+      png,
+      name=step_name,
+      attachment_type=allure.attachment_type.PNG,
+    )
+
+  @staticmethod
+  def _save_inputData_screenshot(page: Page, step_name):
+    page.wait_for_load_state('networkidle')
+    png = page.screenshot(animations="disabled")
+    allure.attach(
+      png,
+      name=step_name,
+      attachment_type=allure.attachment_type.PNG,
+    )
+  # if __name__ == "__main__":
 #   with sync_playwright() as p:
 #     browser = p.chromium.launch(headless=False)
 #     page = browser.new_page(viewport={"width": 1280, "height": 800})

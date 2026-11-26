@@ -23,7 +23,7 @@ class BasePage:
         self.screenshot_dir.mkdir(exist_ok=True)
         self.redis = config.redis
         # self.url = config.URL
-        self.cache_ttl = cache_ttl
+        self.cache_ttl = cache_ttl #缓存失效时间，暂未使用
         self.state = {"container": None}
         self.baseline = {"containerBefor": None}
 
@@ -46,11 +46,17 @@ class BasePage:
                 self._click_by_icon(iconName, templatePath, self.state["container"],mark,url)
                 self.state["container"] = None  # 缓存不需要容器，初始化避免非当前容器给到下一次
         elif self._is_cache(url,iconName,mark):
-            self.baseline = Tools.capture_baseline(self.page)
-            self._click_by_cashe(url,iconName,mark)
-            self.state["container"] = None  # 缓存不需要容器，初始化避免非当前容器给到下一次
-            print(f'使用缓存:{iconName}')
-
+            if isPopupAction:
+                Tools.capture_baseline(self.page)
+                self._click_by_cashe(url,iconName,mark)
+                self.state["container"] = Tools.diff_with_baseline(self.page)  # 后，结果留给下次
+                print(f'使用缓存:{iconName}')
+                print(f'popup_selector:{self.state["container"]}')
+            else:
+                self.baseline = Tools.capture_baseline(self.page)
+                self._click_by_cashe(url, iconName, mark)
+                self.state["container"] = None
+                print(f'使用缓存:{iconName}')
         else:
             if isPopupAction:
                 Tools.capture_baseline(self.page)  # 前
@@ -73,10 +79,17 @@ class BasePage:
                 self._click_by_text(text, self.state["container"],mark,url)
                 self.state["container"] = None  # 缓存不需要容器，初始化避免非当前容器给到下一次
         elif self._is_cache(url,text,mark):
-            self.baseline = Tools.capture_baseline(self.page) #如果是弹窗，给下一次点击做基准容器
-            self._click_by_cashe(url,text,mark)
-            self.state["container"] = None  # 缓存不需要容器，初始化避免非当前容器给到下一次
-            print(f'使用缓存:{text}')
+            if isPopupAction:
+                Tools.capture_baseline(self.page) #如果是弹窗，给下一次点击做基准容器
+                self._click_by_cashe(url,text,mark)
+                self.state["container"] = Tools.diff_with_baseline(self.page)  # 后，结果留给下次
+                print(f'使用缓存:{text}')
+                print(f'popup_selector:{self.state["container"]}')
+
+            else:
+                self._click_by_cashe(url, text, mark)
+                self.state["container"] = None  # 缓存不需要容器，初始化避免非当前容器给到下一次
+                print(f'使用缓存:{text}')
         else:
             if isPopupAction:
                 Tools.capture_baseline(self.page)  # 前
@@ -86,48 +99,18 @@ class BasePage:
             else:
                 self._click_by_text(text, self.state["container"],mark,url)
                 self.state["container"] = None  # 缓存不需要容器，初始化避免非当前容器给到下一次
-    def click_by_text_for_scroll(self,text):
+    def click_by_text_for_scroll(self,text,isPopupAction):
           # 每次点击后更新，供下一次使用
-
-
-        self.state["container"] = Tools.diff_with_baseline(self.page) # 上一次后，给当前click使用
-        print(f'popup_selector1:{self.state["container"]}')
-        Tools.capture_baseline(self.page)  # 前
-        self._click_by_text_for_scroll(text, self.state["container"])
-        self.state["container"] = Tools.diff_with_baseline(self.page)  # 后，结果留给下次
-        print(f'popup_selector2:{self.state["container"]}')
-
-    def _click_by_text_for_scroll(self, text,popup_selector=None, timeout=10, wait_before=0.5):
-        """使用 OCR 点击包含特定文本的元素（无文本图标亦可通过图标特征文字辅助）,popup_selector为弹窗div属性"""
-        # 等待页面稳定，networkidle 要求至少 500 毫秒内没有任何网络连接
-        self.page.wait_for_load_state('networkidle')
-        # 等待整个页面（包括图片、样式表等所有资源）加载完毕
-        # self.page.wait_for_load_state(state='load')
-        time.sleep(wait_before)
-        #需要获取当前url
-        # boxes = self._get_ocr_boxes_with_cache_for_scroll(popup_selector=popup_selector, force_refresh=False)
-        #
-        #
-        # #在获取的文本内容画提取框，调试获取的文本
-        # # self.screenshot(boxes,img_bgr,config.SCREENSHOTS_PATH)
-        # image = self.page.screenshot(full_page=False)
-        # img = cv2.imdecode(np.frombuffer(image, np.uint8), cv2.IMREAD_COLOR)
-        # center = self.ocr.find_text_center(boxes, text,img)
-        # print(f'识别文本：{text}，坐标：{center}')
-        # # 点击按钮
-        # self._clickCenter(center, text)
-
-        if popup_selector:
-            popup = self.page.locator(popup_selector).locator(f"text={text}")
-            popup.scroll_into_view_if_needed()
-
-            self._save_scroll_screenshot(popup,f"scrollclick_{text}")
-            popup.click()
+        if isPopupAction:
+            # print(f'popup_selector1:{self.state["container"]}')
+            Tools.capture_baseline(self.page)  # 前
+            Tools.click_by_text_for_scroll(self.page,text, self.state["container"])
+            self.state["container"] = Tools.diff_with_baseline(self.page)  # 后，结果留给下次
+            # print(f'popup_selector2:{self.state["container"]}')
         else:
-            popup = self.page.locator(f"text={text}")
-            popup.scroll_into_view_if_needed()
-            self._save_scroll_screenshot(popup, f"scrollclick_{text}")
-            popup.click()
+            self._click_by_text_for_scroll(text, self.state["container"])
+
+
 
     def _click_by_text(self, text,popup_selector,mark,url, timeout=10, wait_before=0.5):
         """使用 OCR 点击包含特定文本的元素（无文本图标亦可通过图标特征文字辅助）,popup_selector为弹窗div属性"""
@@ -239,13 +222,17 @@ class BasePage:
     def _save_step_screenshot(self, step_name,x=None,y=None):
         """保存当前页面截图，供报告使用"""
         self.page.wait_for_load_state('networkidle')
-        timestamp = time.strftime("%Y%m%d_%H%M%S")
-        filename = self.screenshot_dir / f"{step_name}_{timestamp}.png" #保存本地
         png = self.page.screenshot()
         img = Image.open(io.BytesIO(png))
-        draw = ImageDraw.Draw(img)
-        # 画一个半径为 5 的红色实心圆
-        draw.ellipse((x - 5, y - 5, x + 5, y + 5), fill="red", outline="red")
+        if x is not None and y is not None:
+            draw = ImageDraw.Draw(img)
+            # 画一个半径为 5 的红色实心圆
+            draw.ellipse((x - 5, y - 5, x + 5, y + 5), fill="red", outline="red")
+        #保存本地调试用
+        timestamp = time.strftime("%Y%m%d_%H%M%S")
+        filename = self.screenshot_dir / f"{step_name}_{timestamp}.png"
+        img.save(filename, format="PNG")
+
         final_bytes = io.BytesIO()
         img.save(final_bytes, format="PNG")
         allure.attach(
@@ -254,17 +241,9 @@ class BasePage:
             attachment_type=allure.attachment_type.PNG,
         )
         # return filename
-    def _save_scroll_screenshot(self,popup,step_name ):
-        self.page.wait_for_load_state('networkidle')
-        timestamp = time.strftime("%Y%m%d_%H%M%S")
-        filename = self.screenshot_dir / f"{step_name}_{timestamp}.png"
-        png = popup.screenshot(animations="disabled")
-        allure.attach(
-            png,
-            name=step_name,
-            attachment_type=allure.attachment_type.PNG,
-        )
+
         # return filename
+
 
     def take_screenshot(self, name="screenshot"):
         return self._save_step_screenshot(name)
@@ -322,8 +301,8 @@ class BasePage:
         # # 序列化
         # serialized = self.orc.serialize_ocr_boxes(img)
         # 序列化存入 Redis
-        center = self.ocr.find_icon_center(raw_result, text)
-        self.redis.setex(cache_key, self.cache_ttl, pickle.dumps(center))
+        center = self.ocr.find_text_center(raw_result, text)
+        self.redis.set(cache_key, pickle.dumps(center))
         return center
     def _is_cache(self,url,textName,mark):
         cache_key = self._get_cache_key(url, textName, mark)
@@ -398,7 +377,7 @@ class BasePage:
         # 序列化存入 Redis
         center = self.ocr.find_icon_center(raw_result, iconName)
 
-        self.redis.setex(cache_key, self.cache_ttl, pickle.dumps(center))
+        self.redis.set(cache_key, pickle.dumps(center))
         return center
 
     def _get_popup_ocr_coords(self,page, popup_selector):
@@ -486,7 +465,20 @@ class BasePage:
     def exactExpect(self,assertMessage):
         Tools.exactExpect(self.page,assertMessage)
 
+
     def input(self,text,mark,inputMessage,isPopupAction,force_refresh):
         self.click_by_text(text,mark,isPopupAction,force_refresh)
         self.page.keyboard.type(inputMessage)
+
+    def inputWithoutExplain(self,text,inputData,isPopupAction):
+        Tools.inputWithoutExplain(self.page,text,inputData,self.state["container"],isPopupAction)
+    def select(self,optionExplain,mark,selectName,isPopupAction,force_refresh):
+
+        self.click_by_text(optionExplain, mark, isPopupAction, force_refresh)
+        Tools.select(self.page,optionExplain,selectName,self.state["container"])
+    def clickRow(self,text):
+        Tools.clickRow(self.page,text)
+
+
+
 

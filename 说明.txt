@@ -3,7 +3,9 @@ python -m pytest test/test_login.py -v
 
 -force_refresh为强制刷新
 -每个点击行为都分为两部分，点击和点击后。点击分为弹窗按钮popup、图标按钮icon、文本按钮text，点击后分为触发弹窗isPopup、不触发弹窗
+-点击事件分为弹窗和非弹窗，将非弹窗结尾container设为None可以避免非缓存取到上上次的错误container
 -优先playwright的getByRole('row')方式定位
+-当前按钮能否弹窗是能明确，下一步是否有弹窗div需获取是未知，所以每步必须传值self.state["container"]并判断是否有内容
 
 交互控件（最常用）
 

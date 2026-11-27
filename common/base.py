@@ -108,7 +108,7 @@ class BasePage:
             self.state["container"] = Tools.diff_with_baseline(self.page)  # 后，结果留给下次
             # print(f'popup_selector2:{self.state["container"]}')
         else:
-            self._click_by_text_for_scroll(text, self.state["container"])
+            Tools.click_by_text_for_scroll(self.page,text, self.state["container"])
 
 
 
@@ -440,9 +440,10 @@ class BasePage:
         return results
 
     def _clickCenter(self,center,textName):
+        # print(f'识别文本1：{textName}，坐标：{center}')
         if center:
             x, y = center
-            print(f'识别文本1：{textName}，坐标：{center}')
+
             for attempt in range(3):
                 if self._top_elem(x,y):
                     # 点击坐标（注意视口偏移）
@@ -476,8 +477,14 @@ class BasePage:
 
         self.click_by_text(optionExplain, mark, isPopupAction, force_refresh)
         Tools.select(self.page,optionExplain,selectName,self.state["container"])
-    def clickRow(self,text):
-        Tools.clickRow(self.page,text)
+        self.state["container"] = None
+    def clickSearchResultRow(self,text):
+        Tools.clickSearchResultRow(self.page,text)
+    def scorllClickSelect(self,optionExplain,selectName,isPopupAction):
+        self.click_by_text_for_scroll(optionExplain,isPopupAction)
+        # self.click_by_text(optionExplain, mark, isPopupAction, force_refresh)
+        Tools.select(self.page,optionExplain,selectName,self.state["container"])
+        self.state["container"] = None
 
 
 

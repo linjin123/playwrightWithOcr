@@ -1,5 +1,7 @@
 #已调试完，可以基本完美适配识别弹窗
+import re
 import time
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import allure
@@ -134,15 +136,35 @@ class Tools:
           score: c.score,
         })));
         
-        console.log('mask  :', mask);
-        console.log('dialog:', dialog);
-        console.log('isModal:', isModal);
+        //console.log('mask  :', mask);
+        //console.log('dialog:', dialog);
+        //console.log('isModal:', isModal);
 
         //window.__diff2 = { changed, candidates, mask, dialog, ratio, isModal };
 
         if (!dialog) return null;
+        const dialogInfo = {
+            tag: dialog.tagName,
+            id: dialog.id,
+            class: dialog.className, // 重点看这个
+            dropdown_options: []
+        };
+        
         const uniqueId = 'pw-popup-' + Date.now();
         dialog.setAttribute('data-pw-popup-id', uniqueId);
+        
+        const selectedTexts = [];
+        document.querySelectorAll('.el-select-dropdown__item').forEach(item => {
+            // 1. 判断元素是否可见（排除历史遗留的隐藏节点）
+            if (item.offsetParent !== null) {
+                // 2. 提取文本（截图里文字在 span 里，但 innerText 会自动穿透提取）
+                const text = item.innerText.trim();
+                if (text) {
+                    dialogInfo.dropdown_options.push(text);
+                }
+            }
+        });
+        console.log("=== 弹窗关键信息 ===", JSON.stringify(dialogInfo, null, 2));
         
         // 返回一个标准的 CSS 选择器字符串
         return `[data-pw-popup-id="${uniqueId}"]`;
@@ -151,6 +173,14 @@ class Tools:
       """
     # 等待整个页面（包括图片、样式表等所有资源）加载完毕
     page.wait_for_load_state(state='load')
+
+    # 👇 加这几行：监听浏览器的 console 输出
+    # def handle_console(msg):
+    #   if "弹窗关键信息" in msg.text:
+    #     print(f"【接收到控制台消息】: {msg.location}")
+    #     print(f"弹窗关键信息: {msg.text}")
+    # page.on("console", handle_console)
+
     cssSelector = page.evaluate(_JS_DIFF, {"G": grid, "baseVar": var_name})
     # print(f"popup_selector1:{cssSelector}")
     return cssSelector
@@ -187,13 +217,27 @@ class Tools:
       popup.get_by_role('textbox', name=text).fill(inputData)
       Tools._save_inputData_screenshot(page, f"inputName_{text}")
   def select(page: Page,optionName,selectName,popup_selector=None):
-    popup = page.locator(popup_selector).last
-    popup.get_by_role('option', name=selectName).last.click()
+    popup = page.locator(popup_selector)
+    # time.sleep(10)
+    # popup.get_by_role('option', name=selectName).last.click()
+    popup.get_by_text(selectName).click()
     Tools._save_inputData_screenshot(page, f"optionName_{optionName}")
+
+  def clickSearchResultRow(page: Page,clickText):
+    Tools.wait_for_loading_gone(page)
+    # 锁定包含目标文本的行const
+    if page.get_by_role('row').count() >= 1:
+      page.get_by_role('row').last.click()
+      Tools._save_verify_screenshot(page, clickText)
+    else:
+      all_rows_text = page.get_by_role('row').all_inner_texts()
+      Tools._save_verify_screenshot(page, clickText)
+      raise AssertionError(f"断言失败：查询结果{all_rows_text}中未找到包含 '{clickText}' 的行。")
+
 
   def clickRow(page: Page,clickText):
     # 锁定包含目标文本的行const
-    page.get_by_role('row').filter(has_text=clickText).click()
+    page.get_by_role('row').filter(has_text=re.compile(rf"^{clickText}$")).first.click()
     Tools._save_verify_screenshot(page,f"clickText_{clickText}")
   def click_by_text_for_scroll(page: Page, text, popup_selector=None, timeout=10, wait_before=0.5):
     """使用 OCR 点击包含特定文本的元素（无文本图标亦可通过图标特征文字辅助）,popup_selector为弹窗div属性"""
@@ -222,10 +266,36 @@ class Tools:
       Tools._save_scroll_screenshot(page,popup, f"scrollclick_{text}")
       popup.click()
     else:
-      popup = page.locator(f"text={text}")
-      popup.scroll_into_view_if_needed()
-      Tools._save_scroll_screenshot(page,popup, f"scrollclick_{text}")
-      popup.click()
+      dialogs = page.get_by_role("dialog").locator("visible=true")
+
+      scope = page  # 默认作用域为整个页面
+
+      if dialogs.count() > 0:
+        # 2. 如果传了标题，通过标题精准锁定；没传就默认取最上层（最后弹出的）那个弹窗
+        # if dialog_title:
+        #   # 使用 filter 和 has_text 精准匹配包含该标题的弹窗
+        #   scope = dialogs.filter(has_text=dialog_title).last
+        #   print(f"✅ 检测到弹窗，已在标题为 '{dialog_title}' 的弹窗内部操作。")
+        # else:
+        scope = dialogs.last
+
+
+      # 3. 在对应的作用域内查找目标元素
+      # 强烈建议使用 exact=True 进行精确匹配，并用 .first 防止匹配到多个
+      target = scope.get_by_text(text, exact=True).first
+
+      # 4. 滚动到目标位置
+      # Playwright 会自动判断：如果目标在弹窗内部，它会滚动弹窗的滚动条；如果在全局，则滚动网页滚动条。
+      target.scroll_into_view_if_needed()
+
+      # 5. 高亮并点击（高亮方便肉眼调试）
+      target.highlight()
+      target.click()
+
+      # popup = page.locator(f"text={text}")
+      # popup.scroll_into_view_if_needed()
+      # Tools._save_scroll_screenshot(page,popup, f"scrollclick_{text}")
+      # popup.click()
 
   @staticmethod
   def _save_scroll_screenshot(page: Page, popup, step_name):
@@ -241,7 +311,10 @@ class Tools:
   @staticmethod
   def _save_verify_screenshot(page: Page, step_name):
     page.wait_for_load_state('networkidle')
-    png = page.screenshot(animations="disabled")
+    # 保存本地调试用
+    timestamp = time.strftime("%Y%m%d_%H%M%S")
+    filename = Path("screenshots") / f"{step_name}_{timestamp}.png"
+    png = page.screenshot(path=filename,animations="disabled")
     allure.attach(
       png,
       name=step_name,
@@ -257,6 +330,33 @@ class Tools:
       name=step_name,
       attachment_type=allure.attachment_type.PNG,
     )
+
+  @staticmethod
+  def wait_for_loading_gone(page: Page, timeout: int = 10000):
+    """不依赖特定 CSS 类的通用等待遮罩消失"""
+    js_code = """
+    () => {
+        // 找出页面上所有 position 为 fixed 或 absolute，且面积比较大的元素
+        const elements = Array.from(document.querySelectorAll('div, section, main'));
+        const loadingElement = elements.find(el => {
+            const style = window.getComputedStyle(el);
+            // 判断标准：有层级(z-index)、覆盖全屏或大半屏、且透明度或背景色暗示是遮罩
+            const isOverlay = (style.position === 'fixed' || style.position === 'absolute') && 
+                               (parseInt(style.zIndex) > 10) &&
+                               (el.clientWidth > window.innerWidth * 0.5) &&
+                               (el.clientHeight > window.innerHeight * 0.5);
+            // 它必须可见
+            return isOverlay && style.display !== 'none' && style.visibility !== 'hidden' && style.opacity !== '0';
+        });
+        return loadingElement ? true : false;
+    }
+    """
+    # 轮询等待，直到页面上找不到大面积的遮罩层
+    start_time = time.time()
+    while time.time() - start_time < (timeout / 1000):
+      if not page.evaluate(js_code):
+        return
+      time.sleep(0.2)
   # if __name__ == "__main__":
 #   with sync_playwright() as p:
 #     browser = p.chromium.launch(headless=False)

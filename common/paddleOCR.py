@@ -141,7 +141,7 @@ class paddleOCR:
                 total_width = x2 - x1
                 total_len = len(item['text'])
                 # 计算目标文本在长字符串中的位置
-                start_idx = text.find(target_text)
+                start_idx = item['text'].find(target_text)
                 end_idx = start_idx + len(target_text)
                 target_x1 = x1 + (start_idx / total_len) * total_width
                 target_x2 = x1 + (end_idx / total_len) * total_width

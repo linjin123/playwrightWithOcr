@@ -46,3 +46,6 @@ rowheader：行标题单元格。
 
 结合pytest-web，https://github.com/usamaJ17/pytest-web
 pytest-analysis  https://github.com/Rookie0x80/pytest-analysis
+
+修改clickSearchResultRow，需要定制化根据页面的list
+修改scorllClickSelect

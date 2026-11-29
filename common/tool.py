@@ -186,8 +186,11 @@ class Tools:
     return cssSelector
 
   def exactExpect(page: Page,assertMessage):
+    # 等待最后一行加载完成
+    page.get_by_role("row").filter(has=page.get_by_role("cell").or_(page.get_by_role("gridcell"))).last.wait_for(
+      state="visible", timeout=10000)
     # 锁定包含目标文本的行const
-    targetRowCount = page.get_by_role('row').filter(has_text=assertMessage).count()
+    targetRowCount = page.get_by_role("row").filter(has=page.get_by_role("cell").or_(page.get_by_role("gridcell"))).filter(has_text=assertMessage).count()
     if targetRowCount == 0:
       raise AssertionError(f"断言失败：查询结果中未找到包含 '{assertMessage}' 的行。")
     elif targetRowCount > 1:
@@ -195,8 +198,10 @@ class Tools:
 
 
   def fuzzyExpect(page: Page,assertMessage):
+    #等待最后一行加载完成
+    page.get_by_role("row").filter(has=page.get_by_role("cell").or_(page.get_by_role("gridcell"))).last.wait_for(state="visible", timeout=10000)
     # 锁定包含目标文本的行const
-    targetRowCount = page.get_by_role('row').filter(has_text=assertMessage).count()
+    targetRowCount = page.get_by_role("row").filter(has=page.get_by_role("cell").or_(page.get_by_role("gridcell"))).filter(has_text=assertMessage).count()
     if targetRowCount == 0:
       raise AssertionError(f"断言失败：查询结果中未找到包含 '{assertMessage}' 的行。")
     elif targetRowCount == 1:
@@ -223,12 +228,31 @@ class Tools:
     popup.get_by_text(selectName).click()
     Tools._save_inputData_screenshot(page, f"optionName_{optionName}")
 
-  def clickSearchResultRow(page: Page,clickText):
-    Tools.wait_for_loading_gone(page)
+  def clickSearchResultRow(page: Page,clickText,col_name):
+    # Tools.wait_for_loading_gone(page)
+    rows = page.get_by_role("row").filter(has=page.get_by_role("cell").or_(page.get_by_role("gridcell")))
+    # 等待最后一行加载完成
+    rows.last.wait_for(state="visible", timeout=10000)
     # 锁定包含目标文本的行const
-    if page.get_by_role('row').count() >= 1:
-      page.get_by_role('row').last.click()
-      Tools._save_verify_screenshot(page, clickText)
+    headers = page.get_by_role("columnheader")
+    target_col_index = -1
+
+    for i in range(headers.count()):
+      # 兼容有些组件库表头文本带空格或换行的情况
+      header_text = headers.nth(i).inner_text().strip()
+      if col_name in header_text:
+        target_col_index = i
+        break
+
+    if target_col_index == -1:
+      raise ValueError(f"❌ 未能在表头中找到列名：'{col_name}'")
+    actual_value = rows.first.get_by_role("cell").or_(
+      rows.first.get_by_role("gridcell")
+    ).nth(target_col_index).inner_text().strip()
+    if rows.count() == 1:
+      if actual_value == clickText:
+        page.get_by_role('row').last.click()
+        Tools._save_verify_screenshot(page, clickText)
     else:
       all_rows_text = page.get_by_role('row').all_inner_texts()
       Tools._save_verify_screenshot(page, clickText)
